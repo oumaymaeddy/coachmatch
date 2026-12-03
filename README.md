@@ -79,10 +79,18 @@ Errors return `{ "error": "<message>" }`.
   - business logic goes in pure functions
 - **An AI coding agent** (Claude Code) worked on each issue on its own. It read the issue, wrote failing tests, implemented the change, ran the tests until they passed, and opened a PR explaining what changed, how it was verified and any open questions. It stopped to ask whenever a decision belonged to a human.
 - **Tests are the verification step:** a PR is only opened when `npm test` passes, and the type check is clean.
-- **Manual checks against the real Supabase database** covered what tests can't, such as the join with coaches, error responses through the proxy, and the page itself.
+- **Manual checks against the real Supabase database** covered what tests can't:
+  - Assigned coaches through the API with curl and confirmed the tie-break, least-loaded and already-assigned rules.
+  - Assigned a coach from the page.
+  - Checked the join with coaches and the error responses through the proxy.
+  - Reviewed the coach assignment code in PR #2 before merging.
 
 ## Known limitation
 
 **Two simultaneous assignments can overfill a coach.** If two *different* members are assigned at the same moment, both requests can see the same free slot and take it, pushing that coach over `max_members`. A member can never be assigned twice, because the update only applies while `coach_id` is still empty.
 
 **Suggested fix:** make the pick-and-assign step atomic in the database. For example, a Postgres function `assign_coach(member_id)` called with `supabase.rpc`, which locks the coach rows (`SELECT … FOR UPDATE`), recounts, picks and updates in one transaction. Another option is a trigger that rejects any update pushing a coach past `max_members`. Both need a schema change, so they are planned as a follow-up.
+
+## License
+
+[MIT](LICENSE) © 2026 Oumayma Oumouhou
