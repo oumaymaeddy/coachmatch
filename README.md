@@ -85,7 +85,9 @@ Add these environment variables in Render (Environment tab): `SUPABASE_URL` and 
 - `https://<vercel-url>/api/members` returns the members as JSON.
 - The Vercel page lists members and can assign a coach.
 
-> **Before sharing the URL:** the API has no authentication yet. Anyone who finds it can list members (names and emails) and assign coaches. Add auth, or at least keep the URLs private, before real member data goes live.
+> **Demo data:** the deployed demo uses fictitious data only. No real members, names or emails.
+>
+> **No authentication yet:** anyone who finds the URL can list members and assign coaches. That's acceptable for fictitious demo data, but staff authentication ([#9](https://github.com/oumaymaeddy/coachmatch/issues/9)) must be added before any real member data goes live.
 
 ## API endpoints
 
