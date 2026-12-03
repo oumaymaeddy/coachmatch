@@ -2,6 +2,7 @@ import 'dotenv/config'
 import { Hono } from 'hono'
 import { createClient } from '@supabase/supabase-js'
 import { buildCoachLoads, resolveAssignment } from './assignCoach.js'
+import { toMemberView, type MemberRow } from './members.js'
 
 const supabase = createClient(
   process.env.SUPABASE_URL!,
@@ -18,10 +19,11 @@ app.get('/', (c) => c.text('Hello Hono!'))
 app.get('/members', async (c) => {
   const { data, error } = await supabase
     .from('members')
-    .select('id, name, email, paid_at, coach_id')
+    .select('id, name, email, paid_at, coach_id, coach:coaches(name)')
+    .order('name')
 
   if (error) return c.json({ error: error.message }, 500)
-  return c.json(data)
+  return c.json((data as MemberRow[]).map(toMemberView))
 })
 
 app.post('/members/:id/assign-coach', async (c) => {

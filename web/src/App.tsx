@@ -1,122 +1,131 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
+import { useCallback, useEffect, useState } from 'react'
+import { ApiError, assignCoach, fetchMembers, type Member } from './api.ts'
 import './App.css'
 
+const messageOf = (err: unknown) =>
+  err instanceof ApiError ? err.message : 'Something went wrong. Please try again.'
+
 function App() {
-  const [count, setCount] = useState(0)
+  const [members, setMembers] = useState<Member[] | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [assigning, setAssigning] = useState<Set<string>>(new Set())
+  const [rowErrors, setRowErrors] = useState<Record<string, string>>({})
+
+  const load = useCallback(async () => {
+    setLoading(true)
+    setLoadError(null)
+    try {
+      setMembers(await fetchMembers())
+    } catch (err) {
+      setLoadError(messageOf(err))
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    void load()
+  }, [load])
+
+  async function handleAssign(memberId: string) {
+    setAssigning((s) => new Set(s).add(memberId))
+    setRowErrors((e) => {
+      const next = { ...e }
+      delete next[memberId]
+      return next
+    })
+    try {
+      await assignCoach(memberId)
+    } catch (err) {
+      setRowErrors((e) => ({ ...e, [memberId]: messageOf(err) }))
+      setAssigning((s) => withoutId(s, memberId))
+      return
+    }
+    try {
+      // Reload so the row shows the coach's name, not just its id.
+      setMembers(await fetchMembers())
+    } catch {
+      setRowErrors((e) => ({
+        ...e,
+        [memberId]: 'Coach assigned, but the list could not be refreshed. Try reloading.',
+      }))
+    } finally {
+      setAssigning((s) => withoutId(s, memberId))
+    }
+  }
 
   return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.tsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
+    <main className="page">
+      <header className="page-header">
+        <h1>Members</h1>
+        <button type="button" className="secondary" onClick={() => void load()} disabled={loading}>
+          {loading ? 'Loading…' : 'Refresh'}
         </button>
-      </section>
+      </header>
 
-      <div className="ticks"></div>
+      {loadError && (
+        <p className="banner error" role="alert">
+          {loadError}
+        </p>
+      )}
 
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
+      {loading && members === null && <p className="muted" role="status">Loading members…</p>}
 
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
+      {members !== null && members.length === 0 && <p className="muted">No members yet.</p>}
+
+      {members !== null && members.length > 0 && (
+        <table className="members">
+          <thead>
+            <tr>
+              <th scope="col">Name</th>
+              <th scope="col">Email</th>
+              <th scope="col">Coach</th>
+            </tr>
+          </thead>
+          <tbody>
+            {members.map((m) => {
+              const busy = assigning.has(m.id)
+              const error = rowErrors[m.id]
+              return (
+                <tr key={m.id}>
+                  <td data-label="Name" className="name">
+                    {m.name}
+                  </td>
+                  <td data-label="Email" className="email">
+                    {m.email}
+                  </td>
+                  <td data-label="Coach">
+                    {m.coach_id ? (
+                      m.coach_name ?? 'Unknown coach'
+                    ) : (
+                      <div className="assign">
+                        <span className="muted">No coach yet</span>
+                        <button type="button" onClick={() => void handleAssign(m.id)} disabled={busy}>
+                          {busy ? 'Assigning…' : 'Assign coach'}
+                        </button>
+                      </div>
+                    )}
+                    {error && (
+                      <p className="row-error" role="alert">
+                        {error}
+                      </p>
+                    )}
+                  </td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      )}
+    </main>
   )
+}
+
+function withoutId(set: Set<string>, id: string) {
+  const next = new Set(set)
+  next.delete(id)
+  return next
 }
 
 export default App
