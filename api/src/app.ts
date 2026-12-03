@@ -1,12 +1,15 @@
 import 'dotenv/config'
 import { Hono } from 'hono'
 import { createClient } from '@supabase/supabase-js'
-import { buildCoachLoads, resolveAssignment } from './assignCoach'
+import { buildCoachLoads, resolveAssignment } from './assignCoach.js'
 
 const supabase = createClient(
   process.env.SUPABASE_URL!,
   process.env.SUPABASE_SECRET_KEY!
 )
+
+const unpaidError = (memberId: string) =>
+  `Member ${memberId} has not paid yet, so no coach can be assigned`
 
 const app = new Hono()
 
@@ -26,7 +29,7 @@ app.post('/members/:id/assign-coach', async (c) => {
 
   const { data: member, error: memberError } = await supabase
     .from('members')
-    .select('id, coach_id')
+    .select('id, coach_id, paid_at')
     .eq('id', memberId)
     .maybeSingle()
   if (memberError) return c.json({ error: memberError.message }, 500)
@@ -34,6 +37,9 @@ app.post('/members/:id/assign-coach', async (c) => {
 
   if (member.coach_id) {
     return c.json({ member_id: member.id, coach_id: member.coach_id, already_assigned: true })
+  }
+  if (!member.paid_at) {
+    return c.json({ error: unpaidError(member.id) }, 400)
   }
 
   const [coachesRes, assignedRes] = await Promise.all([
@@ -49,6 +55,9 @@ app.post('/members/:id/assign-coach', async (c) => {
   )
   const decision = resolveAssignment(member, loads)
 
+  if (decision.kind === 'unpaid') {
+    return c.json({ error: unpaidError(member.id) }, 400)
+  }
   if (decision.kind === 'no_capacity') {
     return c.json({ error: 'No coach has room for a new member' }, 409)
   }

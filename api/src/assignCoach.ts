@@ -9,12 +9,14 @@ export type CoachLoad = {
 export type MemberRef = {
   id: string
   coach_id: string | null
+  paid_at: string | null
 }
 
 export type AssignmentDecision =
   | { kind: 'existing'; coachId: string }
   | { kind: 'assign'; coachId: string }
   | { kind: 'no_capacity' }
+  | { kind: 'unpaid' }
 
 /**
  * Pick the coach with the fewest assigned members who still has room.
@@ -35,9 +37,13 @@ export function pickCoach(coaches: CoachLoad[]): CoachLoad | null {
   return best
 }
 
-/** Decide what to do for a member: keep their coach, assign one, or report no capacity. */
+/**
+ * Decide what to do for a member: keep their coach, refuse if they have not paid,
+ * assign one, or report no capacity. An existing assignment is always kept as is.
+ */
 export function resolveAssignment(member: MemberRef, coaches: CoachLoad[]): AssignmentDecision {
   if (member.coach_id) return { kind: 'existing', coachId: member.coach_id }
+  if (!member.paid_at) return { kind: 'unpaid' }
   const coach = pickCoach(coaches)
   return coach ? { kind: 'assign', coachId: coach.id } : { kind: 'no_capacity' }
 }

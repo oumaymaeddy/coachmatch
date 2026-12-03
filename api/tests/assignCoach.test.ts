@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { buildCoachLoads, pickCoach, resolveAssignment, type CoachLoad } from '../src/assignCoach'
+import { buildCoachLoads, pickCoach, resolveAssignment, type CoachLoad } from '../src/assignCoach.js'
 
 const coach = (id: string, name: string, max_members: number, assigned: number): CoachLoad => ({
   id,
@@ -35,17 +35,18 @@ describe('pickCoach', () => {
 })
 
 describe('resolveAssignment', () => {
+  const PAID = '2026-11-30T10:00:00Z'
   const coaches = [coach('a', 'Alice', 5, 2), coach('b', 'Bob', 5, 0)]
 
   it('keeps the existing coach when the member is already assigned', () => {
-    expect(resolveAssignment({ id: 'm1', coach_id: 'a' }, coaches)).toEqual({
+    expect(resolveAssignment({ id: 'm1', coach_id: 'a', paid_at: PAID }, coaches)).toEqual({
       kind: 'existing',
       coachId: 'a',
     })
   })
 
   it('assigns the best coach when the member has none', () => {
-    expect(resolveAssignment({ id: 'm1', coach_id: null }, coaches)).toEqual({
+    expect(resolveAssignment({ id: 'm1', coach_id: null, paid_at: PAID }, coaches)).toEqual({
       kind: 'assign',
       coachId: 'b',
     })
@@ -53,7 +54,13 @@ describe('resolveAssignment', () => {
 
   it('reports no capacity when all coaches are full', () => {
     const full = [coach('a', 'Alice', 1, 1)]
-    expect(resolveAssignment({ id: 'm1', coach_id: null }, full)).toEqual({ kind: 'no_capacity' })
+    expect(resolveAssignment({ id: 'm1', coach_id: null, paid_at: PAID }, full)).toEqual({ kind: 'no_capacity' })
+  })
+
+  it('refuses to assign a coach to a member who has not paid', () => {
+    expect(resolveAssignment({ id: 'm1', coach_id: null, paid_at: null }, coaches)).toEqual({
+      kind: 'unpaid',
+    })
   })
 })
 
