@@ -53,6 +53,42 @@ npm run typecheck   # TypeScript check of src/ and tests/
 
 The coach-selection logic lives in small pure functions (`api/src/assignCoach.ts`, `api/src/members.ts`), so the tests can cover it without a database. Route tests use a mocked Supabase client.
 
+## Deploy
+
+The API runs on **Render** and the web app on **Vercel**. The browser only calls `/api/*` on Vercel, which forwards those calls to Render. The Supabase key lives only in Render's environment variables.
+
+### 1. API on Render (Node web service)
+
+Create a **Web Service** from this repo with these settings:
+
+| Setting           | Value                                      |
+| ----------------- | ------------------------------------------ |
+| Root Directory    | `api`                                      |
+| Runtime           | Node (22+, set by `engines` in `package.json`) |
+| Build Command     | `npm ci --include=dev && npm run build`    |
+| Start Command     | `npm start`                                |
+| Health Check Path | `/`                                        |
+
+Add these environment variables in Render (Environment tab): `SUPABASE_URL` and `SUPABASE_SECRET_KEY`. Do not set `PORT`: Render provides it, and the API reads it (it falls back to 3000 locally).
+
+`--include=dev` is needed because the TypeScript compiler is a dev dependency. After the deploy, note the service URL, for example `https://coachmatch-api.onrender.com`.
+
+### 2. Web app on Vercel
+
+1. In [`web/vercel.json`](web/vercel.json), replace `REPLACE-WITH-YOUR-RENDER-SERVICE.onrender.com` with your Render URL, then commit the change.
+2. Import the repo in Vercel and set **Root Directory** to `web`. The framework (Vite), build command and output directory come from `vercel.json`.
+3. Deploy. Do not add any Supabase variable to Vercel; the front end doesn't need one.
+
+### 3. Check it
+
+- `https://<render-url>/` returns `Hello Hono!`.
+- `https://<vercel-url>/api/members` returns the members as JSON.
+- The Vercel page lists members and can assign a coach.
+
+> **Demo data:** the deployed demo uses fictitious data only. No real members, names or emails.
+>
+> **No authentication yet:** anyone who finds the URL can list members and assign coaches. That's acceptable for fictitious demo data, but staff authentication ([#9](https://github.com/oumaymaeddy/coachmatch/issues/9)) must be added before any real member data goes live.
+
 ## API endpoints
 
 | Method | Path                         | Description                                                    |
